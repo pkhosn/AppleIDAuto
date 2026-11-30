@@ -14,6 +14,13 @@ function mockDetails(images: Array<{name: string; stage: string; captured_at: st
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe("account failure", () => {
+  it("keeps failure evidence accessible after recovery freezes the account", async () => {
+    const fetch = mockDetails()
+    renderFailure("disabled")
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "失败原因" }))
+    expect(await screen.findByText("Apple 未提供密码表单")).toBeInTheDocument()
+  })
   it("loads lazily, preserves reason without screenshots, and scopes admin requests", async () => {
     const fetch = mockDetails()
     renderFailure("failed", true)

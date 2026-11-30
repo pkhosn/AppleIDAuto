@@ -50,13 +50,16 @@ function Screenshot({ src, label }: { src: string; label: string }) {
 export function AccountFailure({ row, admin }: { row: Entity; admin: boolean }) {
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState("")
-  const isFailed = String(row.task_status) === "failed"
+  // Recovery freezes the account and changes its status to disabled. Keep
+  // recorded failures accessible without fetching evidence for every row.
+  const canViewFailure = String(row.task_status) === "failed"
+    || (String(row.task_status) === "disabled" && Boolean(row.last_check))
   const details = useQuery({
     queryKey: ["account-failure", row.id, admin, row.last_check, row.message],
     queryFn: () => api<FailureDetails>(withScope(`accounts/${row.id}/failure`, admin)),
-    enabled: open && isFailed, staleTime: 0,
+    enabled: open && canViewFailure, staleTime: 0,
   })
-  if (!isFailed) return <span className="text-muted-foreground">—</span>
+  if (!canViewFailure) return <span className="text-muted-foreground">—</span>
   const data = details.data?.data
   const images = data?.images ?? []
   const current = images.find(image => image.name === selected) ?? images[0]

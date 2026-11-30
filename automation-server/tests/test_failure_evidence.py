@@ -45,6 +45,14 @@ class FailureEvidenceTest(unittest.TestCase):
         self.assertEqual(PNG, read_account_image(self.store, 1, self.root, JOB + '.png'))
         self.assertIsNone(read_account_image(self.store, 2, self.root, JOB + '.png'))
 
+    def test_disabled_account_retains_latest_independent_failure(self):
+        self.store.log(1, 'run', 'failed', '旧错误')
+        self.store.log(1, 'independent_run', 'failed', '新的独立任务错误')
+        self.store.upsert(1, 'disabled', '管理站任务已停用')
+        details = failure_details(self.store, 1, self.root)
+        self.assertEqual('新的独立任务错误', details['message'])
+        self.assertEqual(2, len(details['images']))
+
     def test_traversal_symlinks_non_png_and_large_files_are_rejected(self):
         for name in ('../' + JOB + '.png', JOB + '-diagnostics.json', '/etc/passwd'):
             self.assertIsNone(read_account_image(self.store, 1, self.root, name))

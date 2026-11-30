@@ -70,7 +70,7 @@ class TaskStore:
 
     def latest_failure_log(self, account_id: int):
         row = self.db.execute("""SELECT message,created_at FROM task_logs WHERE account_id=?
-            AND status='failed' AND action IN ('run','email_recovery','email_password_recovery','security_rollback')
+            AND status='failed' AND action IN ('run','independent_run','email_recovery','email_password_recovery','security_rollback')
             ORDER BY id DESC LIMIT 1""", (account_id,)).fetchone()
         return dict(row) if row else None
 
