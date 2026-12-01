@@ -79,8 +79,8 @@ class CaptchaChallengeManager:
             return challenge.image
 
     def answer(self, job_id: str, challenge_id: str, answer: str) -> bool:
-        normalized = re.sub(r"[^A-Za-z0-9]", "", str(answer or "")).upper()
-        if normalized != str(answer or "").strip().upper() or not 4 <= len(normalized) <= 8:
+        normalized = str(answer or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9]{4,8}", normalized):
             raise ValueError("invalid_captcha_answer")
         with self._lock:
             challenge = self._challenges.get(job_id)

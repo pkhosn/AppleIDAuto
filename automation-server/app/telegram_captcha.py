@@ -103,8 +103,8 @@ class TelegramCaptchaBroker:
         future = state.replies.get((chat_id, reply_id))
         if not future or future.done():
             return
-        answer = str(message.get("text") or "").strip().upper()
-        if not re.fullmatch(r"[A-Z0-9]{4,8}", answer):
+        answer = str(message.get("text") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9]{4,8}", answer):
             await self._send_text(
                 bot_token, chat_id, "格式不正确，请继续回复同一张图片，仅输入 4–8 位英文字母或数字。",
                 reply_to_message_id=message.get("message_id"),

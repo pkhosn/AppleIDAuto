@@ -3609,8 +3609,8 @@ class AppleFlow:
             try:
                 field.clear()
                 field.send_keys(value)
-                if not re.fullmatch(r"[A-Za-z0-9]{4,8}", field.get_attribute("value") or ""):
-                    return False
+                if field.get_attribute("value") != value:
+                    raise FlowError("captcha_input_mismatch", "浏览器验证码输入值与回复不一致，未提交", stage="captcha")
                 self._click_button(driver, ("continue", "继续", "下一步"))
                 def submitted(d):
                     _, text = self._login_snapshot(d)
@@ -3665,6 +3665,11 @@ class AppleFlow:
                 code = str(exc) or "captcha_human_unavailable"
                 raise FlowError(code, "Telegram 人工验证码服务不可用") from exc
             previous_png = image_png
+            # The human may take minutes to reply. Never submit that answer
+            # against a replacement image that appeared in the meantime.
+            _, current_png = read_image()
+            if current_png != image_png:
+                raise FlowError("captcha_challenge_changed", "等待回复期间验证码图片已更换，旧回复未提交", stage="captcha")
             if submit(answer):
                 return
             previous_rejected = True
@@ -3929,6 +3934,9 @@ class AppleFlow:
                 lambda current: self._visible_fields_anywhere(current, css, 1)
             )
         except Exception as exc:
+            _, text = self._login_snapshot(driver)
+            if "503 service temporarily unavailable" in text.lower():
+                raise FlowError("apple_service_unavailable", "Apple 恢复服务返回 503，尚未进入验证码验证", stage="identity", retryable=False) from exc
             raise FlowError("recovery_identity_failed", "未找到 Apple 账号恢复输入框") from exc
         fields[0].clear()
         fields[0].send_keys(value)

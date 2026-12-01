@@ -22,7 +22,7 @@ class CaptchaChallengeManagerTest(unittest.TestCase):
         self.assertTrue(manager.answer("job-1", challenge["challenge_id"], "ab12"))
         self.assertFalse(manager.answer("job-1", challenge["challenge_id"], "AB12"))
         thread.join(1)
-        self.assertEqual(["AB12"], result)
+        self.assertEqual(["ab12"], result)
         self.assertIsNone(manager.metadata("job-1"))
 
     def test_wrong_job_invalid_and_expired_answers_are_rejected(self):

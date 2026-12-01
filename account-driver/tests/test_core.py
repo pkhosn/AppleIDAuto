@@ -32,6 +32,15 @@ def slow_job(action, payload, job_id):
 
 
 class CoreTest(unittest.TestCase):
+    def test_recovery_service_503_is_not_an_identity_or_captcha_failure(self):
+        flow = AppleFlow()
+        with patch.object(flow, '_login_snapshot', return_value=(None, '503 Service Temporarily Unavailable Apple')), \
+                patch('selenium.webdriver.support.ui.WebDriverWait') as wait:
+            wait.return_value.until.side_effect = TimeoutError('no form')
+            with self.assertRaises(FlowError) as error:
+                flow._type_first_anywhere(object(), [], 'fixture@example.test')
+        self.assertEqual('apple_service_unavailable', error.exception.code)
+
     def test_apple_request_failure_is_not_reported_as_wrong_captcha(self):
         for text in ('发生错误，无法完成你的请求。请稍后再试。',
                      '无法完成您的请求', 'Unable to complete your request. Try again later.'):

@@ -27,7 +27,7 @@ class TelegramCaptchaBrokerTest(unittest.IsolatedAsyncioTestCase):
             "reply_to_message": {"message_id": 12},
         })
         self.assertFalse(first.done())
-        self.assertEqual("AB12", second.result())
+        self.assertEqual("ab12", second.result())
 
     async def test_invalid_and_unrelated_messages_do_not_complete_challenge(self):
         broker = TelegramCaptchaBroker()

@@ -9,6 +9,65 @@ from app.browser import AppleFlow
 
 @unittest.skipUnless(os.getenv("DEVICE_DOM_SELENIUM_URL"), "requires an idle Selenium node")
 class DeviceDOMTest(unittest.TestCase):
+    def test_human_captcha_round_trip_checks_case_image_and_exact_input(self):
+        from selenium import webdriver
+        from app.browser import FlowError
+        from app.jobs import CaptchaChallengeManager
+        from unittest.mock import Mock
+
+        class NoOcr:
+            def __init__(self, **kwargs): pass
+            def classification(self, image): return ''
+
+        for scenario in ('correct', 'changed_image', 'changed_input', 'apple_error'):
+            with self.subTest(scenario=scenario):
+                options = webdriver.ChromeOptions()
+                options.add_argument('--headless=new')
+                driver = webdriver.Remote(os.environ['DEVICE_DOM_SELENIUM_URL'], options=options)
+                try:
+                    html = '''<h1>重设密码</h1><input id="account" value="fixture@example.test">
+                      <canvas aria-label="captcha" id="picture" width="120" height="50"></canvas>
+                      <input name="captcha" id="answer"><p id="error"></p>
+                      <button id="submit">继续</button>
+                      <script>const canvas=document.getElementById('picture'),ctx=canvas.getContext('2d');
+                      ctx.fillStyle='white';ctx.fillRect(0,0,120,50);ctx.fillStyle='black';
+                      ctx.font='30px sans-serif';ctx.fillText('aB12',10,35);
+                      document.getElementById('submit').onclick=()=>{
+                        window.submitted=document.getElementById('answer').value;
+                        document.getElementById('answer').hidden=true;canvas.hidden=true;
+                        document.querySelector('h1').textContent='确认电话号码';};</script>'''
+                    driver.get('data:text/html;charset=utf-8,' + quote(html))
+                    if scenario == 'changed_input':
+                        driver.execute_script("document.getElementById('answer').oninput=function(){this.value=this.value.toUpperCase()}")
+                    if scenario == 'apple_error':
+                        driver.execute_script("document.getElementById('submit').onclick=()=>{window.submitted=document.getElementById('answer').value;document.getElementById('error').textContent='发生错误，无法完成你的请求。请稍后再试。'}")
+                    manager = CaptchaChallengeManager()
+                    def human(job, png, attempt, rejected, timeout):
+                        challenge = manager.begin(job, png, attempt, rejected)
+                        self.assertEqual(png, manager.image(job, challenge.id))
+                        self.assertFalse(manager.answer('another-job', challenge.id, 'aB12'))
+                        self.assertTrue(manager.answer(job, challenge.id, 'aB12'))
+                        if scenario == 'changed_image':
+                            driver.execute_script("ctx.fillRect(0,0,20,20)")
+                        return challenge.answer
+                    flow = AppleFlow(captcha_challenges=Mock(wait_for_answer=human))
+                    flow._save_captcha_artifact = Mock()
+                    with patch('ddddocr.DdddOcr', NoOcr):
+                        if scenario == 'correct':
+                            flow._submit_recovery_identity(driver, 'fixture-job')
+                            self.assertEqual('aB12', driver.execute_script('return window.submitted'))
+                            self.assertEqual('fixture@example.test', driver.execute_script("return document.getElementById('account').value"))
+                        else:
+                            with self.assertRaises(FlowError) as error:
+                                flow._submit_recovery_identity(driver, 'fixture-job')
+                            self.assertEqual({'changed_image': 'captcha_challenge_changed',
+                                              'changed_input': 'captcha_input_mismatch',
+                                              'apple_error': 'apple_recovery_request_failed'}[scenario], error.exception.code)
+                            if scenario != 'apple_error':
+                                self.assertIsNone(driver.execute_script('return window.submitted'))
+                finally:
+                    driver.quit()
+
     def test_saved_browser_profile_retains_session_cookie_and_storage(self):
         from dataclasses import replace
         from uuid import uuid4
