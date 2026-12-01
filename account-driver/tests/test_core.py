@@ -32,6 +32,17 @@ def slow_job(action, payload, job_id):
 
 
 class CoreTest(unittest.TestCase):
+    def test_localized_rejected_credentials_are_not_an_unrendered_challenge(self):
+        for text in (
+            "请检查输入的账户信息并重试。忘记了密码？",
+            "请检查输入的账户信息\n并重试。",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual('password_invalid', classify_login_state(text))
+        self.assertIsNone(classify_login_state('Apple 账户 管理你的 Apple 账户'))
+        self.assertEqual('security_questions', classify_login_state(
+            '请检查输入的账户信息并重试。回答你的安全提示问题以继续'))
+
     def test_security_rollback_page_classifier_waits_for_explicit_state(self):
         self.assertIsNone(classify_security_rollback_page("Apple 账户"))
         self.assertEqual(

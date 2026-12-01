@@ -55,7 +55,7 @@ def classify_login_state(visible_text: str, current_url: str = "", has_account_n
         "check the account information you entered and try again",
         "apple account or password was incorrect",
         "密码不正确", "密码错误", "检查您输入的账户信息并重试",
-    )):
+    )) or "检查输入的账户信息并重试" in compact_text:
         return "password_invalid"
     # Apple shows "cannot verify your identity" both for a rejected sign-in and
     # when repeated automated attempts have triggered throttling.  Distinguish
