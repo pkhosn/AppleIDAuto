@@ -45,7 +45,7 @@ class TelegramCaptchaBroker:
             raise TelegramCaptchaError("telegram_not_configured")
         state = await self._state(bot_token)
         if challenge.get("previous_rejected"):
-            await self._send_text(bot_token, chat_id, "验证码错误，上一张图片已失效；请回复下面的新图片。")
+            await self._send_text(bot_token, chat_id, "上一轮验证未通过，已更换图片；请回复下面的新图片。")
         caption = _captcha_caption(account, job_id, challenge)
         message_id = await self._send_photo(bot_token, chat_id, image, caption)
         loop = asyncio.get_running_loop()

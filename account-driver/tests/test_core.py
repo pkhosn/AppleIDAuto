@@ -32,6 +32,15 @@ def slow_job(action, payload, job_id):
 
 
 class CoreTest(unittest.TestCase):
+    def test_apple_request_failure_is_not_reported_as_wrong_captcha(self):
+        for text in ('发生错误，无法完成你的请求。请稍后再试。',
+                     '无法完成您的请求', 'Unable to complete your request. Try again later.'):
+            with self.subTest(text=text), self.assertRaises(FlowError) as error:
+                AppleFlow._raise_captcha_request_error(text)
+            self.assertEqual('apple_recovery_request_failed', error.exception.code)
+            self.assertFalse(error.exception.retryable)
+        AppleFlow._raise_captcha_request_error('输入图中的字符 验证码错误')
+
     def test_email_recovery_reports_phone_identity_entry_before_selecting_email(self):
         flow = AppleFlow()
         with patch.object(flow, '_login_snapshot', return_value=(None, '确认电话号码 不认识这个号码？')):
@@ -976,6 +985,7 @@ class CoreTest(unittest.TestCase):
         items = iter((stale, stale, fresh, field))
         flow._first = lambda *args, **kwargs: next(items, None)
         flow._click_button = lambda *args, **kwargs: None
+        flow._login_snapshot = lambda *args: (None, '')
         with patch("ddddocr.DdddOcr", Ocr):
             flow._submit_recovery_identity(Driver())
 

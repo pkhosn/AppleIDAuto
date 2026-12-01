@@ -3612,15 +3612,21 @@ class AppleFlow:
                 if not re.fullmatch(r"[A-Za-z0-9]{4,8}", field.get_attribute("value") or ""):
                     return False
                 self._click_button(driver, ("continue", "继续", "下一步"))
-                WebDriverWait(driver, 8).until(
-                    lambda d: not self._any_visible(d, image_selectors)
-                    and not self._any_visible(d, input_selectors)
-                )
+                def submitted(d):
+                    _, text = self._login_snapshot(d)
+                    self._raise_captcha_request_error(text)
+                    return (not self._any_visible(d, image_selectors)
+                            and not self._any_visible(d, input_selectors))
+                WebDriverWait(driver, 8).until(submitted)
                 time.sleep(0.5)
                 return not self._any_visible(driver, image_selectors)
             except StaleElementReferenceException:
                 return not self._any_visible(driver, image_selectors)
+            except FlowError:
+                raise
             except Exception:
+                _, text = self._login_snapshot(driver)
+                self._raise_captcha_request_error(text)
                 return False
 
         image, image_png = read_image()
@@ -3663,6 +3669,19 @@ class AppleFlow:
                 return
             previous_rejected = True
         raise FlowError("captcha_rejected", "人工验证码连续三次错误")
+
+    @staticmethod
+    def _raise_captcha_request_error(text: str):
+        compact = re.sub(r"\s+", "", str(text).lower())
+        if any(term in compact for term in (
+            "无法完成你的请求", "无法完成您的请求", "cannotcompleteyourrequest",
+            "unabletocompleteyourrequest", "couldnotcompleteyourrequest",
+        )):
+            raise FlowError(
+                "apple_recovery_request_failed",
+                "Apple 无法完成恢复请求，请稍后再试；这不是验证码错误",
+                stage="captcha", retryable=False,
+            )
 
     def _refresh_captcha(self, driver, image):
         from selenium.common.exceptions import StaleElementReferenceException
