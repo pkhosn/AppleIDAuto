@@ -1723,6 +1723,12 @@ class AppleFlow:
             "get an email", "email me", "send an email", "reset by email",
             "通过电子邮件", "获取电子邮件", "发送电子邮件", "邮件重置",
         )
+        if (any(term in text for term in ("确认电话号码", "confirm your phone number"))
+                and any(term in text for term in ("不认识这个号码", "don't recognize this number", "don’t recognize this number"))):
+            raise FlowError(
+                "recovery_phone_confirmation_required", "Apple 要求确认电话号码，可尝试已授权的身份恢复路径",
+                stage="email_request", retryable=False, password_submitted=False,
+            )
         method_terms = ("select how you want to reset", "选择密码重置方式", "选择要如何重置")
         if not any(term in text for term in email_terms):
             raise FlowError("recovery_email_unavailable", "Apple 未提供邮件密码重置方式", stage="email_request")

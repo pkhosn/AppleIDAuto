@@ -32,6 +32,19 @@ def slow_job(action, payload, job_id):
 
 
 class CoreTest(unittest.TestCase):
+    def test_email_recovery_reports_phone_identity_entry_before_selecting_email(self):
+        flow = AppleFlow()
+        with patch.object(flow, '_login_snapshot', return_value=(None, '确认电话号码 不认识这个号码？')):
+            with self.assertRaises(FlowError) as failure:
+                flow._choose_email_recovery(object())
+        self.assertEqual('recovery_phone_confirmation_required', failure.exception.code)
+        self.assertEqual('email_request', failure.exception.stage)
+        self.assertFalse(failure.exception.password_submitted)
+        with patch.object(flow, '_login_snapshot', return_value=(None, 'Apple 账户')):
+            with self.assertRaises(FlowError) as failure:
+                flow._choose_email_recovery(object())
+        self.assertEqual('recovery_email_unavailable', failure.exception.code)
+
     def test_localized_rejected_credentials_are_not_an_unrendered_challenge(self):
         for text in (
             "请检查输入的账户信息并重试。忘记了密码？",

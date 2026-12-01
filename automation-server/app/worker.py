@@ -269,6 +269,29 @@ class Worker:
             self.store.log(account_id, "email_recovery", "success", "已通过救援邮箱自动找回密码")
             return True, f"{reason}，已通过救援邮箱重设密码并确认登录正常", None, None
         code = str(result.get("error_code") or result.get("stage") or "auto_email_recovery_failed")
+        # A concrete phone-confirmation page is detected before any password
+        # submission. Reuse the official identity route and the escrow candidate,
+        # rather than treating a two-factor recovery page as a missing mailbox.
+        if code == 'recovery_phone_confirmation_required' and result.get('stage') == 'email_request':
+            fresh = await self.panel.task_info(account_id)
+            if (fresh.get('username') == username and fresh.get('enable_auto_disable_two_factor')
+                    and 'account_login' in (fresh.get('recovery_methods') or [])):
+                self.store.upsert(account_id, 'running', 'Apple 要求确认电话号码，正在通过生日和密保恢复')
+                identity = await run_controlled_security_rollback(
+                    account_id, panel=self.panel, account_client=self.executor.client,
+                    store=self.store, identity_recovery=True,
+                )
+                if identity.get('status') == 'success':
+                    message = '已通过生日和密保关闭双重认证，新密码已同步并通过重新登录核验'
+                    self.store.log(account_id, 'email_recovery', 'success', message)
+                    return True, message, None, None
+                identity_code = str(identity.get('error_code') or 'security_identity_recovery_failed')
+                message = f'Apple 电话号码确认后的身份恢复未完成（{identity_code}），账号已冻结'
+                self.store.log(account_id, 'email_recovery', 'failed', message)
+                return False, message, None, identity_code
+            message = 'Apple 要求确认电话号码；生日/密保恢复或自动关闭双重认证未授权，账号已冻结'
+            self.store.log(account_id, 'email_recovery', 'failed', message)
+            return False, message, None, code
         if info.get('_recovery_reason') == 'two_factor' and code in {'two_factor', 'recovery_wait_required', 'recovery_email_unavailable'}:
             requirements = {
                 'two_factor': 'Apple 仍要求受信任设备或电话号码验证，当前邮箱无法单独完成恢复',

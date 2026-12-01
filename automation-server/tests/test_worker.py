@@ -253,6 +253,37 @@ class LockedEmailRecoveryTest(unittest.IsolatedAsyncioTestCase):
         worker.panel.disable_account.assert_not_awaited()
 
 
+class PhoneRecoveryRoutingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_pre_submit_phone_page_can_use_authorized_identity_route(self):
+        for code, stage, permitted, identity_ok in (
+            ('recovery_phone_confirmation_required', 'email_request', True, True),
+            ('recovery_phone_confirmation_required', 'email_request', True, False),
+            ('recovery_phone_confirmation_required', 'email_request', False, True),
+            ('recovery_phone_confirmation_required', 'password_submitted', True, True),
+            ('recovery_email_unavailable', 'email_request', True, True),
+        ):
+            with self.subTest(code=code, stage=stage, permitted=permitted, identity_ok=identity_ok):
+                worker = Worker(MagicMock(), MagicMock())
+                info = {'username': 'fixture@example.test', 'enable': False,
+                        'enable_auto_disable_two_factor': True,
+                        'recovery_methods': ['email_password', 'account_login']}
+                worker.panel.disable_account = AsyncMock()
+                worker.panel.task_info = AsyncMock(return_value={
+                    **info, 'recovery_methods': ['account_login'] if permitted else [],
+                })
+                with patch('app.worker.run_controlled_email_password_change', AsyncMock(return_value={
+                    'status': 'failed', 'error_code': code, 'stage': stage,
+                })), patch('app.worker.run_controlled_security_rollback', AsyncMock(return_value={
+                    'status': 'success' if identity_ok else 'failed', 'error_code': 'unknown_phone_recovery_unavailable',
+                })) as identity:
+                    result = await worker._auto_email_recovery(1, info)
+                should_run = code == 'recovery_phone_confirmation_required' and stage == 'email_request' and permitted
+                self.assertEqual(1 if should_run else 0, identity.await_count)
+                self.assertEqual(should_run and identity_ok, result[0])
+                if should_run:
+                    self.assertTrue(identity.call_args.kwargs['identity_recovery'])
+
+
 class TwoFactorRecoveryRoutingTest(unittest.IsolatedAsyncioTestCase):
     def worker(self):
         worker = Worker(MagicMock(), MagicMock())
